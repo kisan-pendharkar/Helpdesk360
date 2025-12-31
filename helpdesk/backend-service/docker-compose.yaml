@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: helpdesk360-db
+    environment:
+      POSTGRES_DB: helpdesk
+      POSTGRES_USER: roo
+      POSTGRES_PASSWORD: helpdesk123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - helpdesk360-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: helpdesk360-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - helpdesk360-network
+
+  # Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: helpdesk360-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - helpdesk360-network
+
+  # Backend API
+  backend:
+    build: .
+    container_name: helpdesk360-backend
+    environment:
+      DATABASE_URL: postgresql://helpdesk_user:helpdesk_pass@postgres:5432/helpdesk360
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      SECRET_KEY: ${SECRET_KEY:-change-this-secret-key-in-production}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./uploads:/app/uploads
+      - .:/app
+    depends_on:
+      - postgres
+      - redis
+      - elasticsearch
+    networks:
+      - helpdesk360-network
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres_data:
+  elasticsearch_data:
+
+networks:
+  helpdesk360-network:
+    driver: bridge
